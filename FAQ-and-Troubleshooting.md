@@ -26,24 +26,30 @@ python3("script.py")
 
 dgsh has four execution modes: **Auto** (default), **TreeWalk**, **VM**, and **JIT**. Auto selects the best backend automatically. JIT compilation produces the fastest results for compute-heavy work.
 
-Representative benchmarks:
+Representative benchmarks (unified: fib35+primes50k+qsort3000+collatz5000):
 
-| Benchmark | dgsh (JIT) | Python | Node.js |
-| --- | --- | --- | --- |
-| JIT stress test | 0.05s | 0.08s | 0.10s |
-| fib(40) | 1.2s | -- | -- |
+| Language | Time |
+| --- | --- |
+| Zig | 0.036s |
+| C# | 0.087s |
+| Java | 0.094s |
+| Node.js | 0.203s |
+| dgsh AOT | 0.204s |
+| dgsh JIT | 0.214s |
+| Python | 1.384s |
+| PowerShell | 7m26s |
 
-On typical scripting workloads (loops, string ops, file processing), dgsh is 2-9x faster than Bash. On recursive and compute-heavy tasks, the JIT backend can be orders of magnitude faster.
+On typical scripting workloads (loops, string ops, file processing), dgsh is 2-9x faster than Bash. On recursive and compute-heavy tasks, the JIT and AOT backends can be orders of magnitude faster. dgsh AOT and JIT are competitive with Node.js and significantly faster than Python.
 
 ### How do I choose an execution mode?
 
 Auto mode (the default) picks the best backend for each script. You can force a specific mode with flags:
 
-```dgsh
-dgsh script.dgsh              # Auto (default)
-dgsh --treewalk script.dgsh   # Force tree-walk interpreter
-dgsh --vm script.dgsh         # Force VM bytecode
-dgsh --jit script.dgsh        # Force JIT compilation
+```sh
+dgsh script.dgsh        # Auto (default)
+dgsh --tw script.dgsh   # Force tree-walk interpreter
+dgsh --vm script.dgsh   # Force VM bytecode
+dgsh --jit script.dgsh  # Force JIT compilation
 ```
 
 For most scripts, Auto is the right choice.
@@ -51,6 +57,41 @@ For most scripts, Auto is the right choice.
 ### Does dgsh work on Windows?
 
 Yes. dgsh is cross-platform and runs on Linux, macOS, and Windows.
+
+### How do I call C libraries?
+
+Use the `teach` keyword to declare C functions, then call them with `unsafe`:
+
+```dgsh
+teach "double sin(double x)" from "libm.so.6" on "linux"
+teach "double sqrt(double x)" from "libm.so.6" on "linux"
+
+unsafe println("{sin(1.0)}")
+unsafe println("{sqrt(2.0)}")
+```
+
+The `teach` syntax copies C header signatures directly. `unsafe` is required for every call to a taught function.
+
+### Can I build a web server?
+
+Yes. The `http_serve` builtin starts an HTTP server directly from dgsh:
+
+```dgsh
+handle(req)
+    if req.path == "/"
+        return {status = 200, body = "<h1>Hello</h1>", headers = {content_type = "text/html"}}
+    if req.path == "/api/status"
+        return {status = 200, body = to_json!!({ok = true}), headers = {content_type = "application/json"}}
+    return {status = 404, body = "Not found"}
+
+http_serve!!(8080, @handle)
+```
+
+No external dependencies or frameworks required.
+
+### Are identifiers case-sensitive?
+
+Yes, since v0.2. `myVar` and `myvar` are distinct identifiers. This applies to variable names, function names, and object field names.
 
 ### Can I use dgsh as my login shell?
 
@@ -162,11 +203,11 @@ You used `?` to catch an error, but then accessed the variable without checking:
 x? = read("missing.txt")
 println(x)             # CRASH -- x holds an error
 
-# Correct
+# Correct: x? returns true when x is in an ERROR state, false when OK
 if x?
-    println(x)
+    println("Error: {x?.error}")
 else
-    println(x?.error)
+    println(x)
 ```
 
 ### External command not found
@@ -204,17 +245,19 @@ for x in 1..10         # use a range
 ```dgsh
 fh = open_file("data.txt")
 line? = read_line(fh)
-while line?
+while !line?
     println(line)
     line? = read_line(fh)
 close_file(fh)
 ```
 
+Remember: `line?` returns `true` when the variable holds an error, so `!line?` means "line is OK".
+
 The same pattern applies to `input()`, which returns an EOF error when stdin is closed.
 
 ### Script crashes on Ctrl+C without cleanup
 
-Use a `defer` block or handle the cancel signal in your script logic. Note that cleanup handlers must be set up before the operation that might be interrupted.
+Ctrl+C is handled by the runtime. During interactive programs started with `run()`, Ctrl+C is forwarded to the child process without terminating dgsh. In normal script execution, Ctrl+C sets a cancellation flag that stops execution at the next statement boundary. If you need cleanup, structure your code so critical operations complete before interruptible ones.
 
 ### REPL does not remember previous results
 

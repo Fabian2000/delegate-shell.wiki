@@ -58,10 +58,19 @@ These functions are registered by the CLI and are not available when embedding d
 | Function | Signature | Returns | Description |
 |---|---|---|---|
 | `cd(path)` | path: string | void | Change working directory |
+| `http_serve(port, handler)` | port: int, handler: lambda | void | Start an HTTP server on the given port. The handler receives a request object `{ method, path, body, headers }` and must return a response object `{ status, body, headers }`. Set `headers.content_type` to control the Content-Type header. |
 
 ```dgsh
 debugger()          # pauses execution when --debug is active
 cd("/tmp")          # shell mode only
+
+# HTTP server
+handle(req)
+    if req.path == "/hello"
+        return { status = 200, body = "Hello!", headers = { content_type = "text/plain" } }
+    return { status = 404, body = "Not found", headers = { content_type = "text/plain" } }
+
+http_serve(8080, @handle)
 ```
 
 ---
@@ -622,6 +631,7 @@ if is_process_running(procs[0])
 | `sleep(duration)` | duration: number | void | Sleep (int = milliseconds, float = seconds) |
 | `exit([code])` | [code: int] | void | Exit the program (default code 0) |
 | `refresh_env()` | (none) | void | Reload environment and clear PATH cache |
+| `on_event(name, handler)` | name: string, handler: lambda | void | Register an event handler. Events: "exit" (normal end), "cancel" (Ctrl+C) |
 
 `exec()` and `exec_in()` return a result with `status`, `out`, and `err` fields.
 

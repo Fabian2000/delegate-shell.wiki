@@ -146,7 +146,7 @@ for entry in ls!!(".")
         println("File: {entry.name}")
 
 # dgsh: while loop
-mut count = 0
+count = 0
 while count < 10
     println(str(count))
     count = count + 1
@@ -375,6 +375,6 @@ These patterns are flagged with `# TODO` in the output:
 - **Here-documents** (`<<EOF`) -- use multiline strings (`"""`)
 - **Process substitution** (`<(cmd)`) -- use variables instead
 - **Complex pipes** (`cmd1 | cmd2 | cmd3`) -- rewrite with the send operator (`->`)
-- **Traps** (`trap`) -- use `on_event()`
+- **Traps** (`trap`) -- not yet supported; handle cleanup in your script logic
 - **Array syntax** (`${arr[@]}`) -- use list syntax
 - **Associative arrays** (`declare -A`) -- use objects

@@ -7,19 +7,18 @@ Practical scripts showing dgsh in action across a range of use cases.
 ## Variables
 
 ```dgsh
-# Immutable by default
 name = "Alice"
 age = 30
 pi = 3.14159
 active = true
 
-# Mutable
-mut counter = 0
+# Variables keep their type after first assignment
+counter = 0
 counter = counter + 1
 
 # String interpolation
 println("Name: {name}, Age: {age}")
-println("Pi to 2 decimals: {round(pi, 2)}")
+println("Pi to 2 decimals: {round!!(pi, 2)}")
 ```
 
 ---
@@ -102,7 +101,7 @@ else
     println("Cold")
 
 # while loop
-mut attempts = 0
+attempts = 0
 while attempts < 3
     println("Attempt {attempts}")
     attempts = attempts + 1
@@ -123,7 +122,7 @@ for lang in languages
 
 ```dgsh
 # Create and manipulate lists
-mut tasks = ["write tests", "fix bug", "deploy"]
+tasks = ["write tests", "fix bug", "deploy"]
 push(tasks, "update docs")
 
 println("Tasks ({len(tasks)}):")
@@ -215,9 +214,9 @@ safe_divide(a, b)
 
 result? = safe_divide!(10, 0)
 if result?
-    println("Result: {result}")
-else
     println("Error: {result?.error}")
+else
+    println("Result: {result}")
 
 # try/catch blocks
 try
@@ -234,7 +233,7 @@ load_settings(path)
     return from_json(content)
 
 settings? = load_settings!("app.json")
-if !settings?
+if settings?
     println("Using defaults")
 ```
 
@@ -373,13 +372,13 @@ cp("output.txt", "output.bak")
 mv("output.bak", "backups/output.bak")
 
 # Line-by-line reading for large files
-fh = open_file("/var/log/syslog")
-mut count = 0
-line = read_line(fh)
-while line != false
-    count = count + 1
-    line = read_line(fh)
-close_file(fh)
+fh = open_file!!("/var/log/syslog")
+count = 0
+line? = read_line!!(fh)
+while !line?
+    count++
+    line? = read_line!!(fh)
+close_file!!(fh)
 println("Total lines: {count}")
 ```
 
@@ -527,7 +526,7 @@ println(str(100) + " percent")
 ```dgsh
 # Drop into the interactive debugger at any point
 process_data(items)
-    mut total = 0
+    total = 0
     for item in items
         total = total + item.value
         # Pause here to inspect state
@@ -583,21 +582,21 @@ Process a large log file line by line:
 ```dgsh
 analyze_log(path)
     fh = open_file(path)
-    mut errors = 0
-    mut warnings = 0
-    mut total = 0
+    errors = 0
+    warnings = 0
+    total = 0
 
-    line = read_line(fh)
-    while line != false
-        total = total + 1
-        if contains(line, "ERROR")
-            errors = errors + 1
-        else if contains(line, "WARN")
-            warnings = warnings + 1
-        line = read_line(fh)
+    line? = read_line!!(fh)
+    while !line?
+        total++
+        if contains!!(line, "ERROR")
+            errors++
+        else if contains!!(line, "WARN")
+            warnings++
+        line? = read_line!!(fh)
 
-    close_file(fh)
-    return { total, errors, warnings }
+    close_file!!(fh)
+    return {total = total, errors = errors, warnings = warnings}
 
 result = analyze_log!("/var/log/syslog")
 println("Total: {result.total}, Errors: {result.errors}, Warnings: {result.warnings}")
@@ -659,4 +658,146 @@ println("=== Disk Usage ===")
 for entry in ls!!("/")
     if entry.type == "dir"
         println("  {pad_right(entry.name, 20, " ")}{entry.size} bytes")
+```
+
+---
+
+## teach/FFI -- Calling C Libraries
+
+Use `teach` to declare C functions from shared libraries. The syntax copies C header signatures directly. All calls require the `unsafe` keyword.
+
+### Calling libm (sin, cos, sqrt)
+
+```dgsh
+teach "double sin(double x)" from "libm.so.6" on "linux"
+teach "double cos(double x)" from "libm.so.6" on "linux"
+teach "double sqrt(double x)" from "libm.so.6" on "linux" as c_sqrt
+
+angle = 3.14159 / 4.0
+unsafe println("sin(pi/4) = {sin(angle)}")
+unsafe println("cos(pi/4) = {cos(angle)}")
+unsafe println("sqrt(2)   = {c_sqrt(2.0)}")
+```
+
+### Calling SQLite
+
+```dgsh
+teach "int sqlite3_open(const char *filename, sqlite3 **ppDb)" from "libsqlite3.so.0" on "linux"
+teach "int sqlite3_exec(sqlite3 *db, const char *sql, void *callback, void *arg, char **errmsg)" from "libsqlite3.so.0" on "linux"
+teach "int sqlite3_close(sqlite3 *db)" from "libsqlite3.so.0" on "linux"
+
+db = 0
+unsafe sqlite3_open(":memory:", db)
+unsafe sqlite3_exec(db, "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)", void, void, void)
+unsafe sqlite3_exec(db, "INSERT INTO users (name) VALUES ('Alice')", void, void, void)
+unsafe sqlite3_close(db)
+println("SQLite operations complete")
+```
+
+---
+
+## HTTP Server (http_serve)
+
+Start a web server with HTML and JSON endpoints:
+
+```dgsh
+handle(req)
+    if req.path == "/"
+        html = """
+<html>
+<body>
+<h1>Welcome to dgsh</h1>
+<p>Visit <a href="/api/status">/api/status</a> for JSON.</p>
+</body>
+</html>
+"""
+        return {status = 200, body = html, headers = {content_type = "text/html"}}
+
+    if req.path == "/api/status"
+        data = {ok = true, uptime = 12345, version = "0.2.0"}
+        return {status = 200, body = to_json!!(data), headers = {content_type = "application/json"}}
+
+    if req.method == "POST"
+        if req.path == "/api/echo"
+            return {status = 200, body = req.body, headers = {content_type = "application/json"}}
+
+    return {status = 404, body = "Not found"}
+
+http_serve!!(8080, @handle)
+```
+
+---
+
+## The void Keyword
+
+Use `void` to explicitly indicate a function returns no value:
+
+```dgsh
+log_message(msg: String) -> void
+    println("[LOG] {msg}")
+
+setup() -> void
+    log_message("Initializing...")
+    log_message("Loading config...")
+    log_message("Ready")
+
+setup!()
+```
+
+`void` makes intent clear at the call site and in documentation. Attempting to use the return value of a void function is an error.
+
+---
+
+## Cloning Values
+
+Use `clone` to create a deep copy of a value. Without `clone`, objects and lists are shared by reference:
+
+```dgsh
+original = { name = "Alice", scores = [90, 85, 95] }
+
+# Without clone -- both point to the same data
+shared = original
+shared.name = "Bob"
+println(original.name)        # "Bob" -- original was modified
+
+# With clone -- independent copy
+original2 = { name = "Alice", scores = [90, 85, 95] }
+copied = clone(original2)
+copied.name = "Carol"
+println(original2.name)       # "Alice" -- original is unchanged
+println(copied.name)          # "Carol"
+```
+
+---
+
+## Regex (re_* Functions)
+
+dgsh provides built-in regex functions for pattern matching, searching, and replacement:
+
+```dgsh
+# re_match -- test if a string matches a pattern
+email = "user@example.com"
+if re_match(email, "^[\\w.+-]+@[\\w-]+\\.[a-zA-Z]{2,}$")
+    println("Valid email")
+
+# re_find -- find the first match
+text = "Order #12345 placed on 2026-03-25"
+order_num = re_find(text, "#(\\d+)")
+println("Order number: {order_num}")
+
+# re_find_all -- find all matches
+log = "Error at 10:05, Warning at 10:12, Error at 10:30"
+times = re_find_all(log, "\\d{2}:\\d{2}")
+println("Timestamps found: {times}")
+
+# re_replace -- replace matches
+messy = "too    many     spaces"
+clean = re_replace(messy, "\\s+", " ")
+println(clean)
+
+# re_split -- split by pattern
+csv_line = "Alice,30,,\"New York\""
+fields = re_split(csv_line, ",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")
+for field in fields
+    println("Field: {field}")
 ```

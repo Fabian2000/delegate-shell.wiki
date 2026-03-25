@@ -31,8 +31,11 @@ Complete reference for the Delegate Shell (dgsh) language.
 - [Debugger](#debugger)
 - [One-Liner Syntax](#one-liner-syntax)
 - [External Programs](#external-programs)
-- [Threads](#threads)
+- [Teach (FFI)](#teach-ffi)
+- [Unsafe](#unsafe)
+- [Void](#void)
 - [Events](#events)
+- [Threads](#threads)
 - [Comments and Shebang](#comments-and-shebang)
 - [Operator Precedence](#operator-precedence)
 
@@ -777,16 +780,16 @@ Adding `?` to the variable name catches the error instead of crashing:
 ```dgsh
 content? = read("nonexistent.txt")  # no crash -- content holds the error
 
-if content?                          # true if successful, false if error
-    println(content)
-else
+if content?                          # true if error, false if OK
     println(content?.error)          # access the error message
+else
+    println(content)
 ```
 
 **Rules:**
 
 - `x? = expr` catches errors into the variable
-- `if x?` checks if the variable holds a value (true) or an error (false)
+- `if x?` checks if the variable holds an error (true) or a value (false)
 - `x?.error` accesses the error message string
 - `x = expr` will crash if the right side throws an error
 
@@ -802,9 +805,9 @@ divide(a, b)
 
 result? = divide(10, 0)
 if result?
-    println(str(result))
-else
     println(result?.error)    # prints "Division by zero"
+else
+    println(str(result))
 ```
 
 ### Type Errors
@@ -1087,6 +1090,98 @@ result = exec_in("grep", ["pattern"], "line1\nline2\nline3")
 
 ---
 
+## Teach (FFI)
+
+`teach` is the native FFI mechanism for calling C library functions. The syntax copies C header signatures directly, so you can paste prototypes from C documentation.
+
+```dgsh
+teach "RETURN_TYPE function_name(PARAMS)" from "library.so" [on "platform"] [as alias]
+```
+
+### Type Mapping
+
+C types are automatically mapped to dgsh types:
+
+| C Type | dgsh Type |
+| --- | --- |
+| `int` | int |
+| `double` | float |
+| `char*` / `const char*` | string |
+| `void` | void |
+| Unknown pointer (`T*`) | Typed handle |
+| Double pointer (`T**`) | Output parameter |
+
+### Platform Filtering
+
+The optional `on` clause restricts a `teach` declaration to a specific platform. Valid values: `"linux"`, `"macos"`, `"windows"`. On other platforms the declaration is silently skipped.
+
+### Renaming
+
+The optional `as` clause gives the taught function a different name in dgsh.
+
+### Examples
+
+```dgsh
+teach "int sqlite3_open(const char *filename, sqlite3 **ppDb)" from "libsqlite3.so.0" on "linux"
+teach "int sqlite3_exec(sqlite3 *db, const char *sql, void *callback, void *arg, char **errmsg)" from "libsqlite3.so.0" on "linux"
+teach "int sqlite3_close(sqlite3 *db)" from "libsqlite3.so.0" on "linux"
+
+teach "double sin(double x)" from "libm.so.6" on "linux"
+teach "double cos(double x)" from "libm.so.6" on "linux"
+```
+
+All calls to taught functions require the `unsafe` keyword. See [Unsafe](#unsafe).
+
+---
+
+## Unsafe
+
+`unsafe` is required before any call to a taught (FFI) function. Calling a taught function without `unsafe` is a compile error. The keyword signals that external, non-dgsh code is being executed.
+
+```dgsh
+unsafe result = sqlite3_open("test.db", db)
+unsafe sqlite3_exec(db, "CREATE TABLE t(id INT)", void, void, void)
+unsafe println("{sin(1.0)}")
+```
+
+Only taught functions require `unsafe`. Built-in functions and user-defined functions do not.
+
+---
+
+## Void
+
+`void` is a literal that represents the absence of a value. It serves as the NULL equivalent when passing handle parameters to taught functions.
+
+```dgsh
+x = void
+unsafe sqlite3_exec(db, "SQL", void, void, void)
+```
+
+Functions that do not contain a `return` statement return `void` implicitly. See [Functions](#functions).
+
+---
+
+## Events
+
+Register event handlers with `on_event!!()`. Handlers fire automatically when the corresponding event occurs:
+
+```dgsh
+cleanup()
+    println("cleaning up...")
+
+on_event!!("exit", @cleanup)     # fires on normal script exit
+on_event!!("cancel", @cleanup)   # fires on Ctrl+C
+```
+
+| Event | When it fires |
+| --- | --- |
+| `"exit"` | Script ends normally or via `exit()` |
+| `"cancel"` | Ctrl+C / cancellation |
+
+Multiple handlers can be registered for the same event. They fire in registration order.
+
+---
+
 ## Threads
 
 ### Spawning
@@ -1119,23 +1214,6 @@ fastest = wait_any([t1, t2, t3])
 ```
 
 ---
-
-## Events
-
-Register event handlers with `on_event()`:
-
-```dgsh
-cleanup()
-    rm("/tmp/lockfile")
-
-on_event("exit", @cleanup)     # fires on normal script exit
-on_event("cancel", @cleanup)   # fires on Ctrl+C / SIGINT / SIGTERM
-```
-
-| Event | When it fires |
-| --- | --- |
-| `"exit"` | Script ends normally |
-| `"cancel"` | Ctrl+C / SIGINT / SIGTERM |
 
 ---
 

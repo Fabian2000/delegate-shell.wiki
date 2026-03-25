@@ -62,9 +62,20 @@ dgsh
 | `--vm` | Force bytecode VM execution |
 | `--jit` | Force JIT compilation |
 | `--tw` | Force tree-walk interpretation |
+| `--compile` | AOT compilation -- produces a standalone native binary |
 | `--debug` | Force TreeWalk with interactive stepping |
 | `--mcp` | Start the MCP server for AI tool integration |
 | `--version` | Show version |
+
+## What Can You Do with dgsh?
+
+Once installed, dgsh supports a wide range of tasks out of the box:
+
+- Run scripts and one-liners with multiple execution backends (TreeWalk, VM, JIT, AOT)
+- Call any program on your PATH as a function
+- Build HTTP servers with `http_serve` -- no external dependencies
+- Call C libraries directly using `teach`/FFI
+- Embed dgsh in other applications via the Rust API or C-ABI shared library
 
 ## Shebang Support
 
