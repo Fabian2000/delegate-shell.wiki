@@ -38,7 +38,7 @@ add(a: int, b: int): int
 greet(name: string): string
     return "Hello, {name}"
 
-# Lists do not take a generic parameter — the type is inferred.
+# Lists do not take a generic parameter - the type is inferred.
 scores = [95, 87, 73, 100]
 names = ["Alice", "Bob", "Carol"]
 ```
@@ -47,15 +47,15 @@ names = ["Alice", "Bob", "Carol"]
 
 ## The dyn Keyword
 
-`dyn` opts a parameter or variable out of static type checking.
+`dyn` makes a parameter generic: the type is re-inferred on each call. Without `dyn`, the first call locks the parameter type permanently.
 
 ```dgsh
 process(dyn data)
     println("Received: {data}")
 
-process("a string")
-process(42)
-process([1, 2, 3])
+process("a string")    # data is string for this call
+process(42)            # data is int for this call
+process([1, 2, 3])    # data is list for this call
 
 # Without dyn, the first call locks the parameter type:
 strict(x)
@@ -154,15 +154,27 @@ println("Sorted: {sort(names)}")
 ## Objects
 
 ```dgsh
-# Object literals use = between key and value, all on one line.
-server = {host = "10.0.1.5", port = 8080, tags = ["web", "production"]}
+# Object literals use = between key and value.
+server = {
+    host = "10.0.1.5",
+    port = 8080,
+    tags = ["web", "production"]
+}
 
 println("Connecting to {server.host}:{server.port}")
 
-# Nested objects: build inner first, then assemble.
-db    = {host = "db.internal", port = 5432, pool_size = 10}
-cache = {enabled = true, ttl = 300}
-config = {database = db, cache = cache}
+# Nested objects
+config = {
+    database = {
+        host = "db.internal",
+        port = 5432,
+        pool_size = 10
+    },
+    cache = {
+        enabled = true,
+        ttl = 300
+    }
+}
 
 println("DB pool size: {config.database.pool_size}")
 println("Cache TTL: {config.cache.ttl}s")
@@ -172,29 +184,35 @@ println("Cache TTL: {config.cache.ttl}s")
 
 ## Lambdas
 
-dgsh has no inline closure syntax. Define a named function and pass it with `@name`.
+Pass named functions with `@name`, or use inline lambdas with `@(params) expr`.
 
 ```dgsh
-add(a: int, b: int): int
-    return a + b
+numbers = [3, 1, 4, 1, 5, 9, 2, 6]
 
-cmp(a: int, b: int): int
-    return a - b
+# Inline lambdas: @(params) expr
+println("Doubled: {map(numbers, @(n) n * 2)}")
+println("Evens:   {filter(numbers, @(n) n % 2 == 0)}")
+println("Sum:     {reduce(numbers, @(a, b) a + b, 0)}")
 
-starts_with_a(w: string): bool
-    return starts_with(w, "a")
+# sort_by takes a key extractor (1 arg), not a comparator
+people = [
+    {name = "Charlie", age = 30},
+    {name = "Alice", age = 25},
+    {name = "Bob", age = 28}
+]
+sorted = sort_by(people, @(p) p.age)
+for p in sorted
+    println("{p.name}: {p.age}")
 
+# filter with a named function
+words = ["apple", "banana", "avocado", "blueberry", "apricot"]
+a_words = filter(words, @(w) starts_with(w, "a"))
+println("a-words: {a_words}")
+
+# Named functions work the same way as inline lambdas:
 double(n: int): int
     return n * 2
 
-numbers = [3, 1, 4, 1, 5, 9, 2, 6]
-println("Sorted: {sort_by(numbers, @cmp)}")
-println("Sum:    {reduce(numbers, @add, 0)}")
-
-words = ["apple", "banana", "avocado", "blueberry", "apricot"]
-println("a-words: {filter(words, @starts_with_a)}")
-
-# Lambdas can also be partially applied with @name(args).
 println("Pre-bound: {map([1,2,3], @double)}")
 ```
 
@@ -228,7 +246,7 @@ if settings?
     println("Using defaults (load failed: {settings?.error})")
 ```
 
-`?>` is the *safe send*: like `->`, but the right side is skipped silently when the value on the left is in an error state.
+`->` crashes on errors (fatal, not catchable). `?>` returns the error early instead, so an error variable can receive it.
 
 ```dgsh
 safe_divide(a: float, b: float): float
@@ -236,8 +254,12 @@ safe_divide(a: float, b: float): float
         throw "division by zero"
     return a / b
 
-result? = safe_divide(10.0, 4.0)
-result ?> println("got {$}")     # prints: got 2.5
+# ?> returns the error instead of crashing
+result? = safe_divide(10.0, 0.0) ?> str($)
+if result?
+    println("caught: {result?.error}")
+else
+    println("got: {result}")
 ```
 
 ---
@@ -321,7 +343,7 @@ for r in results
     println(r)
 ```
 
-The send operator `->` pipes the left value into `$` on the right. Note that `$` must be passed explicitly — it does **not** auto-fill the first argument.
+`->` sends data through a chain of operations. The value before `->` becomes `$` in the expression after it.
 
 ```dgsh
 write("/tmp/sample.log", "INFO start\nERROR boom\nINFO mid\nERROR fail\nINFO end\n")
@@ -333,7 +355,7 @@ count = read("/tmp/sample.log") -> split!!($, "\n") -> filter($, @has_error) -> 
 println("Error lines: {count}")
 ```
 
-Atomics give thread-safe shared counters. The `atomic` keyword is an expression prefix — read it as "atomic-wrapped value". Threads do not share lexical scope, so pass the atomic in as a parameter.
+Values declared with `atomic` are thread-safe and shared by reference when passed to threads.
 
 ```dgsh
 bump(v)
@@ -364,7 +386,7 @@ if is_file("output.txt")
     println("File exists")
 
 mkdir("build/artifacts")
-for entry in ls(".")
+for entry in ls!!(".")
     println("  {entry.name}")
 
 cp("output.txt", "output.bak")
@@ -395,12 +417,16 @@ if resp.status == 200
 else
     println("Request failed: {resp.status}")
 
-issue = {title = "Bug report", body = "Something broke", labels = ["bug"]}
-payload = to_json(issue)
+payload = to_json({
+    title = "Bug report",
+    body = "Something broke",
+    labels = ["bug"]
+})
 
 token = env!!("API_TOKEN")
-headers = {Authorization = "Bearer {token}"}
-resp = http_post("https://api.example.com/issues", payload, headers)
+resp = http_post("https://api.example.com/issues", payload, {
+    Authorization = "Bearer {token}"
+})
 println("Created issue: {resp.status}")
 
 download("https://example.com/archive.zip", "/tmp/archive.zip")
@@ -419,8 +445,15 @@ println("Project: {data.name} v{data.version}")
 for feature in data.features
     println("  Feature: {feature}")
 
-tls = {enabled = true, cert = "/etc/ssl/cert.pem"}
-config = {host = "0.0.0.0", port = 8080, workers = 4, tls = tls}
+config = {
+    host = "0.0.0.0",
+    port = 8080,
+    workers = 4,
+    tls = {
+        enabled = true,
+        cert = "/etc/ssl/cert.pem"
+    }
+}
 
 write("server.json", to_json(config))
 
@@ -506,7 +539,11 @@ process_data(items: list): int
         debugger()
     return total
 
-data = [{name = "a", value = 10}, {name = "b", value = 20}, {name = "c", value = 30}]
+data = [
+    {name = "a", value = 10},
+    {name = "b", value = 20},
+    {name = "c", value = 30}
+]
 
 println("Total: {process_data(data)}")
 ```
@@ -576,7 +613,11 @@ download_one(url: string, dest: string): string
     download(url, dest)
     return dest
 
-urls = ["https://example.com/file1.zip", "https://example.com/file2.zip", "https://example.com/file3.zip"]
+urls = [
+    "https://example.com/file1.zip",
+    "https://example.com/file2.zip",
+    "https://example.com/file3.zip"
+]
 
 threads = []
 for i in 0..2
@@ -612,11 +653,11 @@ println("USER: {user_var}")
 
 ---
 
-## teach / FFI — Calling C Libraries
+## teach / FFI - Calling C Libraries
 
 `teach` declares a C function from a shared library using its C-header signature. Calls require the `unsafe` keyword.
 
-### libm — sin, cos, sqrt
+### libm - sin, cos, sqrt
 
 ```dgsh
 teach "double sin(double x)" from "libm.so.6" on "linux"
@@ -629,24 +670,34 @@ unsafe println("cos(pi/4) = {cos(angle)}")
 unsafe println("sqrt(2)   = {c_sqrt(2.0)}")
 ```
 
-### Strerror
+### SQLite - Handles Round-Trip
 
-A trivial second example to show that any C function can be taught the same way.
+C libraries that hand out handles via output parameters (`Type **ptr` in the C signature) work end-to-end in dgsh. Declare an `int` placeholder before the call; the FFI writes the produced handle into that variable, and you pass the same variable as input to subsequent calls.
 
 ```dgsh
-teach "char *strerror(int errnum)" from "libc.so.6" on "linux"
+teach "int sqlite3_open(const char *filename, sqlite3 **ppDb)" from "libsqlite3.so.0" on "linux"
+teach "int sqlite3_exec(sqlite3 *db, const char *sql, void *callback, void *arg, char **errmsg)" from "libsqlite3.so.0" on "linux"
+teach "int sqlite3_close(sqlite3 *db)" from "libsqlite3.so.0" on "linux"
 
-unsafe msg = strerror(2)
-println("errno 2 = {msg}")
+db = void                                # will receive the handle via output param
+unsafe sqlite3_open(":memory:", db)      # db is now a handle to the open connection
+println("opened: {db}")
+
+unsafe sqlite3_exec(db, "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)", void, void, void)
+unsafe sqlite3_exec(db, "INSERT INTO users (name) VALUES ('Alice')", void, void, void)
+unsafe sqlite3_exec(db, "INSERT INTO users (name) VALUES ('Bob')", void, void, void)
+
+unsafe sqlite3_close(db)
+println("closed")
 ```
 
-For libraries that expose handles through output parameters (`Type **ptr`), pass `void` for those positions in the call. Reading the produced handle back into dgsh is library-specific — see the project README for working SQLite / cJSON examples.
+Output parameters bind to a **variable name** in the call - initialize it with `void` beforehand. Pass `void` directly at the call site to discard the output (e.g. when you don't need an error message).
 
 ---
 
 ## HTTP Server
 
-`http_serve(port, @handler)` takes exactly two arguments — a port and a handler function. The handler returns an object with `status`, `body`, and an optional `headers` object whose `content_type` field sets the Content-Type response header.
+`http_serve(port, @handler)` takes exactly two arguments - a port and a handler function. The handler returns an object with `status`, `body`, and an optional `headers` object whose `content_type` field sets the Content-Type response header.
 
 ```dgsh
 handle(req)
@@ -691,7 +742,7 @@ maybe("hello")
 maybe(void)     # explicit
 ```
 
-There is no `: void` return-type annotation — to declare that a function returns nothing, simply omit the return type:
+There is no `: void` return-type annotation - to declare that a function returns nothing, simply omit the return type:
 
 ```dgsh
 log_message(msg: string)
@@ -711,12 +762,12 @@ original = {name = "Alice", scores = [90, 85, 95]}
 
 shared = original
 shared.name = "Bob"
-println(original.name)     # "Bob" — shared reference
+println(original.name)     # "Bob" - shared reference
 
 original2 = {name = "Alice", scores = [90, 85, 95]}
 copied = clone(original2)
 copied.name = "Carol"
-println(original2.name)    # "Alice" — unchanged
+println(original2.name)    # "Alice" - unchanged
 println(copied.name)       # "Carol"
 ```
 
@@ -724,24 +775,24 @@ println(copied.name)       # "Carol"
 
 ## Regex
 
-dgsh ships these regex builtins: `re_test`, `re_match`, `re_match_all`, `re_replace`, `re_split`. (There is no `re_find` / `re_find_all`.)
+dgsh ships these regex builtins: `re_test`, `re_match`, `re_match_all`, `re_replace`, `re_split`.
 
 ```dgsh
 # Use single-quoted strings for regex patterns. dgsh's double-quoted
 # strings interpolate `{...}`, which collides with regex quantifiers.
 
-# re_test — does the pattern match anywhere?
+# re_test - does the pattern match anywhere?
 email = "user@example.com"
 if re_test(email, '^[\w.+-]+@[\w-]+\.[a-zA-Z]{2,}$')
     println("Valid email")
 
-# re_match — first match plus capture groups, as a list
+# re_match - first match plus capture groups, as a list
 text = "Order #12345 placed on 2026-03-25"
 m = re_match(text, '#(\d+)')
 println("Whole match: {m[0]}")
 println("Capture 1:   {m[1]}")
 
-# re_match_all — every match
+# re_match_all - every match
 log_text = "Error at 10:05, Warning at 10:12, Error at 10:30"
 times = re_match_all(log_text, '\d{2}:\d{2}')
 println("Timestamps: {times}")

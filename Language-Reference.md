@@ -71,7 +71,8 @@ x = "hello"    # ERROR -- int to string
 | `list` | `[1, 2, 3]` | Mutable ordered collection |
 | `object` | `{ name = "Alice" }` | Key-value structure, structural typing |
 | `lambda` | `@println` | Function reference |
-| `void` | (no value) | Returned by functions with no `return` |
+| `handle` | `<handle 0x...>` | Opaque C pointer from teach/FFI |
+| `void` | (no value) | Null / empty value |
 
 Additional runtime types: `result` (from external commands, with fields `status`, `out`, `err`), `bytes` (from `to_bytes()`), `thread` (from `thread()`), `filehandle` (from `open_file()`), `atomic` (from `atomic`).
 
@@ -357,12 +358,18 @@ path = "~/documents"
 
 ## Lists
 
-Lists are mutable, ordered collections.
+Lists are mutable, ordered collections. They can span multiple lines:
 
 ```dgsh
 items = [1, 2, 3]
 items[0]              # 1
 items[2]              # 3
+
+urls = [
+    "https://example.com/a",
+    "https://example.com/b",
+    "https://example.com/c"
+]
 ```
 
 ### Index Assignment
@@ -414,12 +421,21 @@ items = [
 
 ## Objects
 
-Objects are key-value structures with structural typing.
+Objects are key-value structures with structural typing. They can span multiple lines:
 
 ```dgsh
 person = { name = "Alice", age = 30 }
 person.name           # "Alice"
 person.age            # 30
+
+config = {
+    host = "0.0.0.0",
+    port = 8080,
+    tls = {
+        enabled = true,
+        cert = "/etc/ssl/cert.pem"
+    }
+}
 ```
 
 ### Field Assignment
@@ -623,14 +639,26 @@ ref = @ls!()           # reference to your own ls function
 ref = @ls!!()          # reference to the builtin ls function
 ```
 
+### Inline Lambdas
+
+`@(params) expr` defines an anonymous function inline:
+
+```dgsh
+doubled = map([1, 2, 3], @(n) n * 2)
+evens = filter([1, 2, 3, 4], @(n) n % 2 == 0)
+total = reduce([1, 2, 3], @(a, b) a + b, 0)
+```
+
+The body is a single expression. For multi-line logic, define a named function and use `@name`.
+
 ### Lambdas with Collections
 
 ```dgsh
 numbers = [1, 2, 3, 4, 5]
 
-doubled = map(numbers, @double)
-evens = filter(numbers, @is_even)
-total = reduce(numbers, @add, 0)
+doubled = map(numbers, @(n) n * 2)
+evens = filter(numbers, @(n) n % 2 == 0)
+total = reduce(numbers, @(a, b) a + b, 0)
 ```
 
 ---
@@ -1130,6 +1158,19 @@ teach "double sin(double x)" from "libm.so.6" on "linux"
 teach "double cos(double x)" from "libm.so.6" on "linux"
 ```
 
+### Output Parameters and Handles
+
+Double-pointer parameters (`T**`) are output parameters. Pass a variable to receive the value, or `void` to discard it:
+
+```dgsh
+db = void
+unsafe sqlite3_open(":memory:", db)    # db receives the handle
+unsafe sqlite3_exec(db, "SQL", void, void, void)
+unsafe sqlite3_close(db)
+```
+
+Unknown pointer types (like `sqlite3*`) become `handle` values. A handle is an opaque reference that can be passed back into further C calls but cannot be inspected or modified from dgsh code.
+
 All calls to taught functions require the `unsafe` keyword. See [Unsafe](#unsafe).
 
 ---
@@ -1150,14 +1191,42 @@ Only taught functions require `unsafe`. Built-in functions and user-defined func
 
 ## Void
 
-`void` is a literal that represents the absence of a value. It serves as the NULL equivalent when passing handle parameters to taught functions.
+`void` is the null/empty literal. It represents "no value".
 
 ```dgsh
 x = void
 unsafe sqlite3_exec(db, "SQL", void, void, void)
 ```
 
-Functions that do not contain a `return` statement return `void` implicitly. See [Functions](#functions).
+Functions that do not contain a `return` statement return `void` implicitly.
+
+### Nullable Typing
+
+`void` can be assigned to any variable. The type is preserved internally:
+
+```dgsh
+x = 42       # type locked to int
+x = void     # value is null, but type stays int
+x = 99       # OK (int matches)
+x = "hi"     # ERROR (int != string)
+```
+
+A variable starting as `void` locks its type on the first non-void assignment:
+
+```dgsh
+db = void                        # type unknown
+unsafe sqlite3_open(":memory:", db)  # type locked to handle
+db = void                        # still handle-typed
+db = 42                          # ERROR (handle != int)
+```
+
+Type annotations lock the type immediately, even when the initial value is void:
+
+```dgsh
+x: int = void    # type is int from the start
+x = "hi"         # ERROR
+x = 42           # OK
+```
 
 ---
 
