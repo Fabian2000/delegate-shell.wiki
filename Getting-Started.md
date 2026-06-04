@@ -8,6 +8,9 @@ This page gives you a quick tour of Delegate Shell. After reading it, you will u
 # Run a script file
 dgsh script.dgsh
 
+# Run a compiled bytecode file
+dgsh script.dgbc
+
 # Execute a one-liner
 dgsh -c 'println!!("Hello!")'
 
@@ -26,6 +29,9 @@ The REPL provides syntax highlighting, tab completion, and persistent history. I
 | `--vm` | Force bytecode VM execution |
 | `--jit` | Force JIT compilation |
 | `--tw` | Force tree-walk interpretation |
+| `--compile <file>` | Compile to standalone native binary |
+| `--compile exe <file>` | Same as `--compile` (explicit) |
+| `--compile bc <file>` | Compile to bytecode file (.dgbc) |
 | `--debug` | Force TreeWalk with interactive stepping |
 | `--version` / `-v` | Show version |
 | `--help` / `-h` | Show help |

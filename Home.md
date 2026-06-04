@@ -26,6 +26,8 @@ dgsh supports multiple execution modes, selectable via CLI flags or the embeddin
 | TreeWalk | `--tw` | Interprets the AST directly. Zero startup overhead, no compilation step |
 | JIT | `--jit` | Bytecode VM + JIT compilation. Hot functions become native code, the rest runs on the VM |
 | VM | `--vm` | Bytecode VM only. No JIT compilation. Used automatically as fallback on platforms without JIT support (e.g. iOS) |
+| Bytecode compile | `--compile bc` | Compiles script to a `.dgbc` bytecode file |
+| Bytecode run | `dgsh file.dgbc` | Executes a `.dgbc` file directly (skips parsing and compilation) |
 | AOT | `--compile` | Ahead-of-time compilation. Produces a standalone native binary |
 
 ## Table of Contents
