@@ -695,6 +695,43 @@ Output parameters bind to a **variable name** in the call - initialize it with `
 
 ---
 
+## Live Output with `run()`
+
+By default, dgsh captures every child process's stdout and stderr into the returned `result.out` / `result.err` strings, which means progress output only appears after the process exits. For long-running tools (`ffmpeg`, `wget`, build scripts) or interactive ones (`htop`, `vim`), wrap the call in `run(@…)` to inherit the terminal's stdin/stdout/stderr — output streams live, and the user can still type into the child process.
+
+```dgsh
+# Without run: ffmpeg's progress bar is captured silently, only visible when done.
+result = ffmpeg("-i", "input.mp4", "-c:v", "libx264", "output.mp4")
+println!!("done, rc={result.status}")
+
+# With run: progress streams live to the terminal as ffmpeg runs.
+run(@() ffmpeg("-i", "input.mp4", "-c:v", "libx264", "output.mp4"))
+```
+
+Multiple statements inside the run block require a named function — inline `@(…)` bodies are limited to a single expression:
+
+```dgsh
+encode_and_check()
+    ffmpeg("-i", "in.mp4", "-c:v", "libx264", "out.mp4")
+    println!!("ffmpeg finished")
+    ls("out.mp4")    # confirms the file exists, output is live
+
+run(@encode_and_check)
+```
+
+Interactive programs work too — Ctrl+C is forwarded to the child without killing dgsh:
+
+```dgsh
+run(@() htop())
+run(@() vim("notes.txt"))
+```
+
+A bare `htop` (no parens) would be a variable reference, not an executable invocation — always include `()` even for argument-less commands.
+
+Inside `run`, `result.out` and `result.err` are always empty because the data flows directly to the terminal. Only `result.status` carries the child's exit code.
+
+---
+
 ## HTTP Server
 
 `http_serve(port, @handler)` takes exactly two arguments - a port and a handler function. The handler returns an object with `status`, `body`, and an optional `headers` object whose `content_type` field sets the Content-Type response header.

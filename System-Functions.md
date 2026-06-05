@@ -58,11 +58,15 @@ These functions are registered by the CLI and are not available when embedding d
 | Function | Signature | Returns | Description |
 |---|---|---|---|
 | `cd(path)` | path: string | void | Change working directory |
+| `run(@fn)` | fn: lambda | result | Execute `fn` with stdin, stdout, and stderr connected directly to the terminal. Any child process launched inside `fn` writes its output live and can read interactive input from the user. Outside of `run`, child output is captured into `result.out`/`result.err` instead. |
 | `http_serve(port, handler)` | port: int, handler: lambda | void | Start an HTTP server on the given port. The handler receives a request object `{ method, path, body, headers }` and must return a response object `{ status, body, headers }`. Set `headers.content_type` to control the Content-Type header. |
 
 ```dgsh
 debugger()          # pauses execution when --debug is active
 cd("/tmp")          # shell mode only
+
+# run: live output and interactive input
+run(@() ffmpeg("-i", "input.mp4", "-c:v", "libx264", "output.mp4"))
 
 # HTTP server
 handle(req)
@@ -72,6 +76,16 @@ handle(req)
 
 http_serve(8080, @handle)
 ```
+
+> **About `run()`** — Without `run`, dgsh captures every child process's stdout
+> and stderr into the returned `result.out` and `result.err` strings, which
+> means progress output (FFmpeg, `wget`, build tools) only becomes visible
+> *after* the process exits. Inside a `run` lambda, stdin/stdout/stderr are
+> inherited directly from the terminal: output streams live, and the child can
+> read prompts from the user. The returned `result.out` and `result.err` are
+> always empty in that mode — only `result.status` carries information.
+> Inheritance is all-or-nothing per `run` call; there is no flag for streaming
+> only one stream.
 
 ---
 
